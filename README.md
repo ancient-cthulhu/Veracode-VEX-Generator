@@ -43,10 +43,23 @@ http --auth-type=veracode_hmac --check-status GET \
 #   {"last_updated_start_date": "<date 6 months ago> 00:00:00", "app_id": <APP_ID>, "scan_type": ["SCA"]}
 http --auth-type=veracode_hmac --check-status POST \
   "https://api.veracode.com/analytics/findings/report" < input.json   # returns the report id
-# Repeat until _embedded.status is COMPLETED, then save every page (page==0, 1, ...)
+
+# Poll until _embedded.status is COMPLETED (bounded attempts, delay between polls)
+for i in $(seq 1 30); do
+  status=$(http --auth-type=veracode_hmac --check-status GET \
+    "https://api.veracode.com/analytics/findings/report/<REPORT_ID>" \
+    | jq -r '._embedded.status')
+  [ "$status" = "COMPLETED" ] && break
+  sleep 10
+done
+[ "$status" = "COMPLETED" ] || { echo "report not ready after 30 attempts"; exit 1; }
+
+# Then save every page (page==0, 1, ...)
 http --auth-type=veracode_hmac --check-status GET \
   "https://api.veracode.com/analytics/findings/report/<REPORT_ID>" page==0 -o app_report_p0.json
 ```
+
+All three API calls above should retry with backoff on HTTP 429/5xx in production; httpie's `--check-status` alone does not retry.
 
 ## Install
 
