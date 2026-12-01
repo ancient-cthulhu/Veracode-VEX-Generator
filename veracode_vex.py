@@ -40,7 +40,6 @@ EXIT_OK = 0
 EXIT_INPUT = 2
 EXIT_INVALID = 3
 
-# CycloneDX analysis enums (1.4-1.6).
 CDX_STATES = ("resolved", "resolved_with_pedigree", "exploitable", "in_triage",
               "false_positive", "not_affected")
 CDX_JUSTIFICATIONS = ("code_not_present", "code_not_reachable", "requires_configuration",
@@ -48,7 +47,6 @@ CDX_JUSTIFICATIONS = ("code_not_present", "code_not_reachable", "requires_config
                       "protected_at_runtime", "protected_at_perimeter",
                       "protected_by_mitigating_control")
 CDX_RESPONSES = ("can_not_fix", "will_not_fix", "update", "rollback", "workaround_available")
-# OpenVEX 0.2.0 enums.
 OV_STATUSES = ("not_affected", "affected", "fixed", "under_investigation")
 OV_JUSTIFICATIONS = ("component_not_present", "vulnerable_code_not_present",
                      "vulnerable_code_not_in_execute_path",
@@ -59,15 +57,12 @@ BOM_LINK_RE = re.compile(
     r"^urn:cdx:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[1-9][0-9]*(#.+)?$")
 SERIAL_RE = re.compile(
     r"^urn:uuid:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
-# Chars XML 1.0 cannot carry (and lone surrogates UTF-8 cannot); stripped from output strings.
 XML_BAD_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 FRAGMENT_SAFE = ":@!$&'()*+,;=/?-._~"
-MAX_NESTING = 64  # nested XML components; real SBOMs use < 5
-# Allowed before the root element: BOM/whitespace, XML declaration and PIs, comments.
+MAX_NESTING = 64
 XML_PROLOG_SKIP = re.compile(r"(?:[\s\ufeff]|<\?.*?\?>|<!--.*?-->)*", re.S)
-# --no-comments: property values must be enums/tokens/dates, never free text.
 RESOLUTION_STATUSES = ("APPROVED", "PROPOSED", "REJECTED", "NONE")
-TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}(?:, ?[A-Za-z0-9_.-]{1,32}){0,7}", re.ASCII)  # "KEV,..."
+TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}(?:, ?[A-Za-z0-9_.-]{1,32}){0,7}", re.ASCII)
 SBOM_TRIM_NAMES = ("sbom_trim", "sbom-trim")
 REDACTED_PROPERTY = "external:redacted"
 REDACTED_REF_RE = re.compile(r"^redacted-[0-9]+$", re.ASCII)
@@ -77,9 +72,6 @@ class VexError(Exception):
     """Unusable input or option; message is shown to the user."""
 
 
-# --------------------------------------------------------------------------- #
-# Mitigation model
-# --------------------------------------------------------------------------- #
 
 
 @dataclass(frozen=True)
@@ -94,13 +86,8 @@ class Rule:
     ov_justification: Optional[str]
 
 
-# Veracode mitigation reasons (Findings API 2.1 Annotation.action). Only approved ones count.
 MITIGATIONS: Dict[str, Rule] = {
     "FP": Rule("False positive", "false_positive", None, (), "not_affected", None),
-    # OpenVEX: no justification label for design/environment controls. The spec labels claim
-    # more (inline_mitigations_already_exist: built in, cannot be disabled, complete;
-    # vulnerable_code_cannot_be_controlled_by_adversary: a code property, not an external
-    # control), so the impact_statement names the control instead.
     "APPDESIGN": Rule("Mitigated by design", "not_affected", "protected_by_mitigating_control",
                       (), "not_affected", None),
     "NETENV": Rule("Mitigated by network environment", "not_affected", "protected_at_perimeter",
@@ -110,7 +97,6 @@ MITIGATIONS: Dict[str, Rule] = {
     "ACCEPTRISK": Rule("Risk accepted", "exploitable", None, ("will_not_fix",), "affected", None),
     "LIBRARY": Rule("Reported to library maintainer", "exploitable", None, ("can_not_fix",),
                     "affected", None),
-    # Generic environment control: the weakest CDX claim (reduces likelihood/impact).
     "BYENV": Rule("Mitigated by environment", "not_affected", "protected_by_mitigating_control",
                   (), "not_affected", None),
     "DEFER": Rule("Remediation deferred", "exploitable", None, (), "affected", None),
@@ -119,13 +105,11 @@ OPEN = Rule("Open", "exploitable", None, ("update",), "affected", None)
 PROPOSED = Rule("Mitigation proposed", "in_triage", None, (), "under_investigation", None)
 CLOSED = Rule("Fixed", "resolved", None, (), "fixed", None)
 NO_FINDING = Rule("Not analyzed", "in_triage", None, (), "under_investigation", None)
-# CLOSED finding on a pair the SBOM still lists: inputs disagree, so never claim fixed.
 STALE_CLOSED = Rule("Closed in Veracode, still in SBOM", "in_triage", None, (),
                     "under_investigation", None)
 STALE_NOTE = ("Veracode closed this finding but the SBOM still lists it; re-export both from "
               "the same scan.")
 
-# Annotation action spellings seen in the API and UI, normalised (upper, no separators).
 ACTION_ALIASES = {
     "FP": "FP", "FALSEPOSITIVE": "FP", "POTENTIALFALSEPOSITIVE": "FP",
     "REPORTEDFALSEPOSITIVE": "FP",
@@ -145,10 +129,7 @@ ACTION_ALIASES = {
     "BYENV": "BYENV", "DEFER": "DEFER",
     "COMMENT": "COMMENT",
 }
-# Other actions (REMEDIATED, NOACTIONTAKEN, CONFORMS, DEVIATES, CUSTOMCLEANSER*) are comments.
 
-# Reporting API values are undocumented: only these spellings (case, space, '_' and '-'
-# ignored) are trusted; anything else is in_triage and listed in --report.
 REPORT_STATUS_ALIASES = {
     "APPROVED": "APPROVED", "ACCEPTED": "APPROVED", "APPROVE": "APPROVED",
     "PROPOSED": "PROPOSED", "PENDING": "PROPOSED",
@@ -157,7 +138,6 @@ REPORT_STATUS_ALIASES = {
 }
 REPORT_OPEN_STATUS = {"OPEN": "OPEN", "CLOSED": "CLOSED", "": ""}
 REPORT_STATUS_FIELDS = ("resolution_status", "latest_resolution_status", "mitigation_status")
-# Row fields read as text (usernames, app_name and business_unit are never read).
 REPORT_STR_FIELDS = (
     "cve_id", "cve_name", "status", "scan_type", "resolution", *REPORT_STATUS_FIELDS,
     "mitigation_last_proposed_date", "mitigation_last_proposed_comment",
@@ -167,7 +147,7 @@ REPORT_STR_FIELDS = (
     "component_version", "component_file_path", "project_name", "sca_agent_issue",
     "fixed_library_version", "library_latest_safe_version", "policy_rule_passed")
 REPORT_ID_FIELDS = ("app_id", "finding_id", "flaw_id")
-REPORT_KEY = "_veracode_vex_report"  # internal marker on findings built from report rows
+REPORT_KEY = "_veracode_vex_report"
 FALSY_FLAGS = ("", "NO", "N", "FALSE", "0", "NONE", "NULL")
 VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+:~-]{0,63}", re.ASCII)
 SAME_DAY_NOTE = ("Reporting API: mitigation accepted and rejected with no known order (same day "
@@ -183,7 +163,6 @@ REPORT_WINDOW_WARNING = (
     "window (at most 6 months back), so unchanged findings are missing and their SBOM pairs "
     "show as no finding (in_triage); add the Findings API export with -f")
 
-# Merge order for several findings on one CVE x component: highest (worst) wins.
 RULE_RANK = {r.label: n for n, r in enumerate(reversed((
     OPEN, MITIGATIONS["DEFER"], MITIGATIONS["LIBRARY"], MITIGATIONS["ACCEPTRISK"],
     STALE_CLOSED, PROPOSED, NO_FINDING,
@@ -200,15 +179,12 @@ class Verdict:
     comments: List[str] = field(default_factory=list)
     first_issued: Optional[str] = None
     last_updated: Optional[str] = None
-    mitigation: Optional[str] = None  # approved Veracode reason, e.g. APPDESIGN
-    proposed: Optional[str] = None  # pending (unapproved) reason
+    mitigation: Optional[str] = None
+    proposed: Optional[str] = None
     resolution_status: Optional[str] = None
     finding_count: int = 0
 
 
-# --------------------------------------------------------------------------- #
-# Reading inputs
-# --------------------------------------------------------------------------- #
 
 
 def _read_text(path: str) -> str:
@@ -217,7 +193,6 @@ def _read_text(path: str) -> str:
             raw = fh.read()
     except OSError as exc:
         raise VexError(f"cannot read {path}: {exc}") from exc
-    # PowerShell `>` writes UTF-16; honour BOMs, default UTF-8.
     if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
         enc = "utf-32"
     elif raw.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -296,7 +271,7 @@ def _xml_vuln(el: Any) -> Dict[str, Any]:
                 except ValueError:
                     pass
                 else:
-                    if math.isfinite(num):  # NaN/INF are not JSON numbers
+                    if math.isfinite(num):
                         rating["score"] = num
             for key in ("severity", "method", "vector"):
                 val = _text(r, key)
@@ -319,9 +294,7 @@ def _xml_vuln(el: Any) -> Dict[str, Any]:
 
 def xml_to_sbom(text: str) -> Dict[str, Any]:
     """Read the parts of a CycloneDX XML SBOM this tool needs into the JSON model."""
-    # No XXE / billion laughs: a DOCTYPE (and so any ENTITY) can only sit in the prolog,
-    # so refuse any "<!" markup there (any case); expat rejects one anywhere else.
-    rest = text[XML_PROLOG_SKIP.match(text).end():]  # type: ignore[union-attr]
+    rest = text[XML_PROLOG_SKIP.match(text).end():]
     if rest.startswith("<!"):
         raise VexError("input XML has a DOCTYPE/ENTITY declaration; refusing to parse")
     try:
@@ -377,7 +350,6 @@ def read_sbom(path: str) -> Dict[str, Any]:
         raise VexError("'components' must be an array")
     vulns = bom.get("vulnerabilities")
     if not isinstance(vulns, list) or not vulns:
-        # Common cause: SBOM API called with vulnerability=false.
         raise VexError("SBOM has no vulnerabilities; export it with vulnerabilities included "
                        "(SBOM API: omit vulnerability=false)")
     for i, v in enumerate(vulns):
@@ -385,7 +357,6 @@ def read_sbom(path: str) -> Dict[str, Any]:
             raise VexError(f"vulnerabilities[{i}] has no id")
         if not isinstance(v.get("affects", []), list):
             raise VexError(f"vulnerabilities[{i}].affects must be an array")
-    # Refs go into BOM-Links and the output file: no lone surrogates (UTF-8 cannot encode them).
     for comp in iter_components(all_components(bom)):
         _check_text(comp.get("bom-ref"), "component bom-ref")
     for i, v in enumerate(vulns):
@@ -414,11 +385,10 @@ def _load_json(text: str, what: str) -> Any:
         return json.loads(text, parse_constant=_reject_constant)
     except RecursionError as exc:
         raise VexError(f"{what} JSON is nested too deeply") from exc
-    except ValueError as exc:  # JSONDecodeError, >4300-digit ints, NaN/Infinity
+    except ValueError as exc:
         raise VexError(f"{what} is not valid JSON: {exc}") from exc
 
 
-# Finding fields read as text: wrong JSON types must stop with a message, not a traceback.
 FINDING_STR_FIELDS = (
     ("finding_status", ("status", "resolution", "resolution_status", "first_found_date",
                         "last_seen_date")),
@@ -432,7 +402,6 @@ def _check_finding_types(path: str, i: int, f: Dict[str, Any]) -> None:
 
     d = f.get("finding_details")
     dd = d if isinstance(d, dict) else {}
-    # The API spec types finding_details.metadata as a string (example: object); both are read.
     for name, val, typ in (("finding_details", d, dict),
                            ("finding_status", f.get("finding_status"), dict),
                            ("finding_details.cve", dd.get("cve"), dict),
@@ -488,7 +457,6 @@ def read_findings(paths: Sequence[str]) -> List[Dict[str, Any]]:
     differ = 0
     for path in paths:
         data = _load_json(_read_text(path), path)
-        # Accept the API response, {"findings": [...]}, or a bare list.
         if isinstance(data, dict):
             emb = data.get("_embedded")
             if "_embedded" in data and not isinstance(emb, dict):
@@ -503,21 +471,20 @@ def read_findings(paths: Sequence[str]) -> List[Dict[str, Any]]:
             if not isinstance(f, dict):
                 raise VexError(f"{path}: findings[{i}] is not an object")
             if str(f.get("scan_type", "SCA")).upper() != "SCA":
-                continue  # SAST/DAST have no CVE x component
+                continue
             _check_finding_types(path, i, f)
-            f.pop(REPORT_KEY, None)  # internal marker: never taken from input
+            f.pop(REPORT_KEY, None)
             key = json.dumps(f, sort_keys=True)
             if key in seen:
                 continue
             seen.add(key)
-            # Same finding on two pages (data changed between page requests): keep the newest.
             iid = f.get("issue_id")
             if isinstance(iid, (int, str)) and not isinstance(iid, bool) and str(iid):
                 ik = (str(f.get("context_guid")), str(iid))
                 if ik in by_issue:
                     differ += 1
                     j = by_issue[ik]
-                    if _freshness(f) > _freshness(out[j]):  # ties keep the first copy
+                    if _freshness(f) > _freshness(out[j]):
                         out[j] = f
                     continue
                 by_issue[ik] = len(out)
@@ -591,7 +558,7 @@ def read_report(paths: Sequence[str]) -> List[Dict[str, Any]]:
                 raise VexError(f"{path}: rows[{i}] is not an object")
             _check_row_types(path, i, row)
             if (row.get("scan_type") or "SCA").strip().upper() != "SCA":
-                continue  # SAST/DAST rows have no CVE x component
+                continue
             key = json.dumps(row, sort_keys=True)
             if key in seen:
                 continue
@@ -608,7 +575,7 @@ def read_report(paths: Sequence[str]) -> List[Dict[str, Any]]:
                     j = by_id[ik]
                     newer = _parse_dt(row.get("last_updated_date")) or DT_MIN
                     if newer > (_parse_dt(out[j].get("last_updated_date")) or DT_MIN):
-                        out[j] = row  # ties keep the first copy
+                        out[j] = row
                     continue
                 by_id[ik] = len(out)
             out.append(row)
@@ -625,9 +592,6 @@ def read_report(paths: Sequence[str]) -> List[Dict[str, Any]]:
     return out
 
 
-# --------------------------------------------------------------------------- #
-# SBOM index and finding matching
-# --------------------------------------------------------------------------- #
 
 
 def iter_components(comps: Any) -> Iterator[Dict[str, Any]]:
@@ -673,7 +637,7 @@ def _purl_key(purl: Any) -> str:
     body = re.split(r"[?#]", purl[4:], maxsplit=1)[0]
     head, _, last = body.rpartition("/")
     if not head:
-        return ""  # type only, no name
+        return ""
     name = last.split("@", 1)[0]
     ns = head.split("/", 1)[1] if "/" in head else ""
     return unquote(f"{ns}/{name}" if ns else name).lower()
@@ -691,10 +655,10 @@ class SbomIndex:
 
     def __init__(self, bom: Dict[str, Any]) -> None:
         self.comps: Dict[str, Dict[str, Any]] = {}
-        self.by_path: Dict[str, Set[str]] = {}  # exact File Path ('/' separators)
-        self.path_case: Dict[str, Set[str]] = {}  # lower-case path -> exact paths
+        self.by_path: Dict[str, Set[str]] = {}
+        self.path_case: Dict[str, Set[str]] = {}
         self.by_gav: Dict[Tuple[str, str, str], Set[str]] = {}
-        self.by_key: Dict[Tuple[str, str], Set[str]] = {}  # (package key, version)
+        self.by_key: Dict[Tuple[str, str], Set[str]] = {}
         self.by_nv: Dict[Tuple[str, str], Set[str]] = {}
         self.has_paths = False
         for comp in iter_components(all_components(bom)):
@@ -736,7 +700,6 @@ class SbomIndex:
         cp = d.get("component_path")
         paths = [_norm_path(p["path"]) for p in (cp if isinstance(cp, list) else [])
                  if isinstance(p, dict) and isinstance(p.get("path"), str)]
-        # 1. Upload scans: component_path == SBOM "File Path", over every path, same version.
         hits: Set[str] = set()
         wrong_version = False
         for path in paths:
@@ -746,8 +709,6 @@ class SbomIndex:
             hits |= good
         if hits:
             return hits, ""
-        # 2. Agent scans: ".../pom.xml/group:artifact", or a package tail such as
-        #    ".../node_modules/@scope/name" compared with group/name or the purl, + version.
         for path in paths:
             segs = [s for s in path.rstrip("/").split("/") if s]
             if not segs:
@@ -756,15 +717,14 @@ class SbomIndex:
                 group, art = segs[-1].split(":", 1)
                 hits |= self.by_gav.get((group.lower(), art.split(":")[0].lower(), ver), set())
                 continue
-            least = 2 if len(segs) > 1 and segs[-2].startswith("@") else 1  # keep npm scopes
-            for n in range(min(len(segs), 6), least - 1, -1):  # most specific tail first
+            least = 2 if len(segs) > 1 and segs[-2].startswith("@") else 1
+            for n in range(min(len(segs), 6), least - 1, -1):
                 cand = self.by_key.get(("/".join(segs[-n:]).lower(), ver))
                 if cand:
                     hits |= cand
                     break
         if hits:
             return hits, ""
-        # 3. Filename "<name>-<version>.<ext>": name only, so it must identify one package.
         fname = _low(d.get("component_filename"))
         if ver and fname:
             stem = os.path.splitext(fname)[0]
@@ -778,9 +738,6 @@ class SbomIndex:
         return set(), "version" if wrong_version else ""
 
 
-# --------------------------------------------------------------------------- #
-# Finding classification
-# --------------------------------------------------------------------------- #
 
 
 def _norm_action(val: Any) -> str:
@@ -788,7 +745,6 @@ def _norm_action(val: Any) -> str:
     return ACTION_ALIASES.get(key, key)
 
 
-# RFC 3339 / ISO 8601 subset; 3.9 fromisoformat rejects "Z" and 1-2 digit fractions.
 DT_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?"
                    r"\s*([Zz]|[+-]\d{2}:?\d{2})?$", re.ASCII)
 DT_MIN = datetime(1, 1, 1, tzinfo=timezone.utc)
@@ -820,7 +776,6 @@ def _clean(text: Any) -> str:
 
 
 def _annotation_text(ann: Dict[str, Any]) -> str:
-    # TSRV may come as fields or inside the comment; usernames are never used.
     parts = [_clean(ann.get("comment"))]
     for key, label in (("technique", "Technique"), ("specifics", "Specifics"),
                        ("remaining_risk", "Remaining Risk"), ("verification", "Verification")):
@@ -834,9 +789,9 @@ def _annotation_text(ann: Dict[str, Any]) -> str:
 class Trail:
     """Mitigation state after replaying an annotation history, oldest first."""
 
-    approved: Optional[Dict[str, Any]] = None  # proposal whose approval still stands
-    approval: Optional[Dict[str, Any]] = None  # annotation that approved it
-    pending: Optional[Dict[str, Any]] = None  # proposal awaiting review
+    approved: Optional[Dict[str, Any]] = None
+    approval: Optional[Dict[str, Any]] = None
+    pending: Optional[Dict[str, Any]] = None
     first_proposal: Optional[Dict[str, Any]] = None
 
 
@@ -865,7 +820,7 @@ def replay(anns: List[Dict[str, Any]]) -> Trail:
         elif act == "ACCEPTED" and t.pending is not None:
             t.approved, t.approval, t.pending = t.pending, ann, None
         elif act == "REJECTED":
-            t.pending = None  # a later bare approval must not resurrect it
+            t.pending = None
         elif act == "REOPENED":
             t.approved = t.approval = t.pending = None
     return t
@@ -882,9 +837,8 @@ def classify(finding: Dict[str, Any], comments: bool = True) -> Verdict:
     approved = _norm_action(trail.approved.get("action")) if trail.approved else None
     pending = _norm_action(trail.pending.get("action")) if trail.pending else None
     if not anns and "FALSE_POSITIVE" in resolution:
-        approved = "FP"  # no history exported: the resolution is the only reason source
+        approved = "FP"
     v = Verdict(rule=OPEN, resolution_status=rstatus or None, finding_count=1)
-    # Analysis dates: first proposal .. newest annotation; first_found_date only without them.
     dates = [d for d in (_iso(a.get("created")) for a in anns) if d]
     if dates:
         first = _iso(trail.first_proposal.get("created")) if trail.first_proposal else None
@@ -892,7 +846,6 @@ def classify(finding: Dict[str, Any], comments: bool = True) -> Verdict:
     else:
         v.first_issued = _iso(st.get("first_found_date"))
 
-    # Status and history must agree; otherwise the conservative outcome wins.
     if rstatus == "APPROVED":
         if approved:
             v.rule, v.mitigation = MITIGATIONS[approved], approved
@@ -902,7 +855,6 @@ def classify(finding: Dict[str, Any], comments: bool = True) -> Verdict:
             v.notes.append("Veracode status is APPROVED but no approval stands in the "
                            "annotation history (rejected or reopened); treated as in triage.")
         else:
-            # Approved, reason unknown: never claim not_affected without the reason.
             v.rule = PROPOSED
             v.notes.append("Veracode mitigation approved; reason not in export "
                            "(for SCA, add the Reporting API findings report with -r).")
@@ -919,13 +871,11 @@ def classify(finding: Dict[str, Any], comments: bool = True) -> Verdict:
         if rstatus == "REJECTED":
             v.notes.append("Proposed mitigation was rejected.")
     if comments:
-        # Approved: only the approved proposal and its approval; else the full history.
         src = [a for a in (trail.approved, trail.approval) if a] if v.mitigation else anns
         for ann in src:
             text = _annotation_text(ann)
             if text and text not in v.comments:
                 v.comments.append(text)
-    # Reporting API row with an ambiguous or unrecognised outcome: never claim a mitigation.
     mark = finding.get(REPORT_KEY)
     triage = mark.get("triage") if isinstance(mark, dict) else None
     if triage and v.rule is not CLOSED:
@@ -941,9 +891,6 @@ def approved_without_history(findings: List[Dict[str, Any]]) -> int:
                and not (f.get(REPORT_KEY) or {}).get("row"))
 
 
-# --------------------------------------------------------------------------- #
-# Reporting API rows
-# --------------------------------------------------------------------------- #
 
 
 def _norm_key(val: Any) -> str:
@@ -997,7 +944,6 @@ def row_to_finding(row: Dict[str, Any], comments: bool, unknown: Counter) -> Dic
         if rstatus == "APPROVED":
             triage = triage or UNKNOWN_REASON_NOTE
 
-    # Last proposal / acceptance / rejection, replayed by classify() like annotations.
     events: Dict[str, Dict[str, Optional[str]]] = {}
     for kind in ("proposed", "accepted", "rejected"):
         date = _row_date(row, f"mitigation_last_{kind}_date")
@@ -1013,11 +959,11 @@ def row_to_finding(row: Dict[str, Any], comments: bool, unknown: Counter) -> Dic
             triage = triage or REJECTED_LAST_NOTE
     anns: List[Dict[str, Any]] = []
     if reason and (events or rstatus in ("APPROVED", "PROPOSED")):
-        anns.append({"action": reason, **events.get("proposed", {})})  # same day: first
+        anns.append({"action": reason, **events.get("proposed", {})})
     if acc:
         anns.append({"action": "APPROVED", **acc})
     elif rstatus == "APPROVED" and reason and not rej:
-        anns.append({"action": "APPROVED"})  # status says approved; no dated acceptance
+        anns.append({"action": "APPROVED"})
     if rej:
         anns.append({"action": "REJECTED", **rej})
     anns = [{k: v for k, v in a.items() if v is not None} for a in anns]
@@ -1090,7 +1036,7 @@ def combine_report(bom: Dict[str, Any], findings: List[Dict[str, Any]],
             continue
         used.update(cands)
         marks = [rows[n][REPORT_KEY] for n in cands]
-        g = dict(f)  # never mutate the caller's finding
+        g = dict(f)
         mark: Dict[str, Any] = {}
         fixed = {m["fixed"] for m in marks} - {None}
         if len(fixed) == 1:
@@ -1123,7 +1069,6 @@ def merge(verdicts: List[Verdict]) -> Tuple[Verdict, bool]:
     """Combine several findings on one CVE x component; returns (verdict, conflict)."""
     if len(verdicts) == 1:
         return verdicts[0], False
-    # Rank on rules, then on content, so input order never changes the result.
     ordered = sorted(verdicts, key=lambda v: (-RULE_RANK.get(v.rule.label, len(RULE_RANK)),
                                               v.mitigation or "", v.proposed or "",
                                               v.resolution_status or "", _detail(v)))
@@ -1134,7 +1079,7 @@ def merge(verdicts: List[Verdict]) -> Tuple[Verdict, bool]:
     conflict = len({v.rule.label for v in verdicts}) > 1
     for v in ordered:
         if v.rule is not worst.rule:
-            continue  # losing outcomes are only named in the conflict note
+            continue
         for note in v.notes:
             if note not in out.notes:
                 out.notes.append(note)
@@ -1151,9 +1096,6 @@ def merge(verdicts: List[Verdict]) -> Tuple[Verdict, bool]:
     return out, conflict
 
 
-# --------------------------------------------------------------------------- #
-# Correlation
-# --------------------------------------------------------------------------- #
 
 
 @dataclass
@@ -1163,9 +1105,9 @@ class Pair:
     vuln_id: str
     ref: str
     verdict: Verdict
-    finding: Optional[Dict[str, Any]] = None  # a representative finding (EPSS etc.)
-    private: bool = False  # --no-comments: properties carry no free text
-    fixed: Optional[str] = None  # fixed library version from the Reporting API
+    finding: Optional[Dict[str, Any]] = None
+    private: bool = False
+    fixed: Optional[str] = None
 
 
 @dataclass
@@ -1184,11 +1126,11 @@ class Report:
     states: Counter = field(default_factory=Counter)
     statements: int = 0
     warnings: List[str] = field(default_factory=list)
-    trimmed: bool = False  # SBOM came from sbom_trim: never name findings it does not list
-    report_rows: int = 0  # Reporting API rows read (after dedupe)
+    trimmed: bool = False
+    report_rows: int = 0
     rows_unmatched: List[str] = field(default_factory=list)
     rows_disagree: List[str] = field(default_factory=list)
-    unknown_values: Counter = field(default_factory=Counter)  # (field, value) -> rows
+    unknown_values: Counter = field(default_factory=Counter)
 
     def format(self, fmt: str) -> str:
         lines = [f"VEX ({fmt}): {self.statements} statements, "
@@ -1237,7 +1179,7 @@ def _details(f: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _scan_mode(f: Dict[str, Any]) -> str:
-    meta = _details(f).get("metadata")  # the API spec types it as a string: ignore that form
+    meta = _details(f).get("metadata")
     mode = meta.get("sca_scan_mode") if isinstance(meta, dict) else None
     return mode.lower() if isinstance(mode, str) else ""
 
@@ -1296,7 +1238,7 @@ def merge_vuln_records(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                 continue
             key = json.dumps([rating.get("method"), rating.get("vector"), rating.get("source")],
                              sort_keys=True, default=str)
-            if n == 0 or key not in seen_r:  # later records add only new (method, vector, source)
+            if n == 0 or key not in seen_r:
                 new.add(key)
                 ratings.append(rating)
         seen_r |= new
@@ -1317,7 +1259,7 @@ def correlate(bom: Dict[str, Any], findings: List[Dict[str, Any]],
     records: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()
     order: "OrderedDict[Tuple[str, str], None]" = OrderedDict()
     for v in bom["vulnerabilities"]:
-        records.setdefault(v["id"], []).append(v)  # Veracode can repeat an id: merged below
+        records.setdefault(v["id"], []).append(v)
         for a in v.get("affects") or []:
             ref = a.get("ref") if isinstance(a, dict) else None
             if isinstance(ref, str) and ref:
@@ -1349,7 +1291,7 @@ def correlate(bom: Dict[str, Any], findings: List[Dict[str, Any]],
             continue
         report.findings_matched += 1
         verdict = classify(f, comments)
-        if verdict.rule is CLOSED:  # the SBOM still lists this pair, so "fixed" would be false
+        if verdict.rule is CLOSED:
             verdict.rule, verdict.notes = STALE_CLOSED, [STALE_NOTE]
         for r in hit:
             by_pair.setdefault((cve, r), []).append((verdict, f))
@@ -1365,7 +1307,6 @@ def correlate(bom: Dict[str, Any], findings: List[Dict[str, Any]],
         verdict, conflict = merge([e[0] for e in entries])
         if conflict:
             report.conflicts.append(f"{vid} {ref}")
-        # Prefer a finding with EPSS data for the properties.
         rep = next((e[1] for e in entries
                     if (_details(e[1]).get("cve") or {}).get("exploitability")), entries[0][1])
         pairs.append(Pair(vid, ref, verdict, rep, private=not comments,
@@ -1375,9 +1316,6 @@ def correlate(bom: Dict[str, Any], findings: List[Dict[str, Any]],
     return pairs, base, report
 
 
-# --------------------------------------------------------------------------- #
-# CycloneDX VEX
-# --------------------------------------------------------------------------- #
 
 
 def _now() -> str:
@@ -1389,7 +1327,6 @@ def bom_link(serial: str, version: int, ref: str) -> str:
     m = SERIAL_RE.match(serial)
     if not m:
         raise VexError(f"SBOM serialNumber {serial!r} is not urn:uuid:<uuid>")
-    # Fragment chars per RFC 3986 stay as-is; '#', spaces etc. are percent-encoded.
     try:
         frag = quote(ref, safe=FRAGMENT_SAFE)
     except UnicodeEncodeError as exc:
@@ -1403,7 +1340,6 @@ def _detail(v: Verdict) -> str:
 
 def _vuln_props(pair: Pair, v: Verdict) -> List[Dict[str, str]]:
     props: List[Dict[str, str]] = []
-    # --no-comments: export only enum, number, date and short-token values (no free text).
     strict = pair.private
     if v.mitigation:
         props.append({"name": "veracode:mitigation", "value": v.mitigation})
@@ -1423,7 +1359,6 @@ def _vuln_props(pair: Pair, v: Verdict) -> List[Dict[str, str]]:
                                isinstance(val, (int, float)) and not isinstance(val, bool)):
                 continue
             props.append({"name": f"veracode:{key}", "value": str(val)})
-        # Only a real bool from a working exploit service; null/unavailable means unknown.
         obs = ex.get("exploit_observed")
         service = str(ex.get("exploit_service_status") or "").lower()
         if isinstance(obs, bool) and service == "available":
@@ -1448,7 +1383,7 @@ def _copy_ratings(ratings: Any) -> List[Dict[str, Any]]:
         if isinstance(r.get("source"), dict) and r["source"].get("name"):
             rating["source"] = {k: r["source"][k] for k in ("name", "url") if r["source"].get(k)}
         score = r.get("score")
-        finite = not isinstance(score, float) or math.isfinite(score)  # NaN/INF are not JSON
+        finite = not isinstance(score, float) or math.isfinite(score)
         if isinstance(score, (int, float)) and not isinstance(score, bool) and finite:
             rating["score"] = score
         for key in ("severity", "method", "vector"):
@@ -1504,7 +1439,7 @@ def build_cdx(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[str, 
     for (vid, state, just, responses, detail, _), group in _group(pairs, key).items():
         src = base[vid]
         n, ref = 1, vid
-        while ref in used:  # same id, different analysis -> distinct bom-ref
+        while ref in used:
             n += 1
             ref = f"{vid}#{n}"
         used.add(ref)
@@ -1533,7 +1468,7 @@ def build_cdx(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[str, 
             firsts = [p.verdict.first_issued for p in group if p.verdict.first_issued]
             lasts = [p.verdict.last_updated for p in group if p.verdict.last_updated]
             if firsts:
-                analysis["firstIssued"] = min(firsts)  # already RFC 3339 UTC
+                analysis["firstIssued"] = min(firsts)
             if lasts:
                 analysis["lastUpdated"] = max(lasts)
         out["analysis"] = analysis
@@ -1551,12 +1486,10 @@ def _iso(val: Any) -> Optional[str]:
     dt = _parse_dt(val)
     if dt is None:
         return None
-    # Manual format: strftime("%Y") does not zero-pad years < 1000 on every platform.
     return (f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}T{dt.hour:02d}:{dt.minute:02d}:"
             f"{dt.second:02d}Z")
 
 
-# CycloneDX XML: element order follows the XSD sequences.
 VULN_ORDER = ("id", "source", "ratings", "cwes", "description", "created", "published",
               "updated", "analysis", "affects")
 
@@ -1573,7 +1506,7 @@ def cdx_to_xml(vex: Dict[str, Any], indent: int = 2) -> str:
     spec = vex["specVersion"]
     ns = CDX_NS + spec
     ET.register_namespace("", ns)
-    q = lambda t: f"{{{ns}}}{t}"  # noqa: E731
+    q = lambda t: f"{{{ns}}}{t}"
     root = ET.Element(q("bom"), {"serialNumber": vex["serialNumber"], "version": str(vex["version"])})
     meta = vex["metadata"]
     m = _sub(root, q("metadata"))
@@ -1655,16 +1588,12 @@ def cdx_to_xml(vex: Dict[str, Any], indent: int = 2) -> str:
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
-# --------------------------------------------------------------------------- #
-# OpenVEX
-# --------------------------------------------------------------------------- #
 
 
 def _ov_action(pair: Pair, comp: Dict[str, Any]) -> str:
     rule = pair.verdict.rule
     who = "@".join(x for x in (comp.get("name"), comp.get("version")) if isinstance(x, str))
     name = comp.get("name") if isinstance(comp.get("name"), str) and comp["name"] else None
-    # Reporting API fixed_library_version (else latest safe version), never latest version.
     fix = f"{name or 'the component'} to {pair.fixed} or later" if pair.fixed else None
     if rule is MITIGATIONS["ACCEPTRISK"]:
         return "Risk accepted after review in Veracode; no fix planned."
@@ -1703,7 +1632,6 @@ def build_openvex(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[s
         action = _ov_action(p, index.comps[p.ref]) if v.rule.ov_status == "affected" else ""
         return (p.vuln_id, v.rule.ov_status, v.rule.ov_justification, text, action)
 
-    # One verdict per CVE x product @id: components sharing a purl merge, worst wins.
     by_pid: "OrderedDict[Tuple[str, str], List[Pair]]" = OrderedDict()
     skipped = 0
     for p in pairs:
@@ -1734,7 +1662,6 @@ def build_openvex(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[s
             prods.append(item)
         if product:
             prods = [{"@id": product, "subcomponents": prods}]
-        # CISA: statement first issued / last updated come from the verdicts, not run time.
         firsts = [p.verdict.first_issued for _, p in group if p.verdict.first_issued]
         ts = min(firsts) if firsts else now
         lasts = [p.verdict.last_updated or p.verdict.first_issued for _, p in group]
@@ -1747,7 +1674,7 @@ def build_openvex(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[s
         if status == "not_affected":
             if just:
                 st["justification"] = just
-            st["impact_statement"] = text  # always set; CISA minimum for not_affected
+            st["impact_statement"] = text
         elif status == "affected":
             st["action_statement"] = action
             if text:
@@ -1771,9 +1698,6 @@ def build_openvex(bom: Dict[str, Any], pairs: List[Pair], base: Dict[str, Dict[s
     }
 
 
-# --------------------------------------------------------------------------- #
-# Checks
-# --------------------------------------------------------------------------- #
 
 RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 
@@ -1803,7 +1727,6 @@ def check_openvex(doc: Dict[str, Any]) -> List[str]:
         prods = st.get("products") or []
         if not prods or any(not isinstance(p, dict) or not p.get("@id") for p in prods):
             errs.append(f"{where}: products missing or without @id")
-        # One status per vulnerability x product (x subcomponent when nested).
         for p in prods if isinstance(prods, list) else []:
             if not isinstance(p, dict):
                 continue
@@ -1825,7 +1748,6 @@ def check_openvex(doc: Dict[str, Any]) -> List[str]:
             errs.append(f"{where}: affected needs action_statement")
         if st.get("timestamp") and not RFC3339_RE.match(st["timestamp"]):
             errs.append(f"{where}: timestamp is not RFC 3339")
-        # CISA statement minimums, in the OpenVEX 0.2.0 schema fields.
         ver = st.get("version")
         if not isinstance(ver, int) or isinstance(ver, bool) or ver < 1:
             errs.append(f"{where}: version missing (CISA statement version)")
@@ -1869,16 +1791,16 @@ def check_cdx(vex: Dict[str, Any], bom: Dict[str, Any]) -> List[str]:
 
 def validate_schema(text: str, spec_version: str, fmt: str) -> Optional[str]:
     """CycloneDX schema validation; None when valid. ImportError if the lib is missing."""
-    from cyclonedx.schema import SchemaVersion  # type: ignore
+    from cyclonedx.schema import SchemaVersion
 
     if fmt == "xml":
-        from cyclonedx.validation.xml import XmlValidator as Validator  # type: ignore
+        from cyclonedx.validation.xml import XmlValidator as Validator
     else:
         fast = _fast_json_validator(spec_version)
         if fast is not None:
             error = next(iter(fast.iter_errors(json.loads(text))), None)
             return None if error is None else str(error)
-        from cyclonedx.validation.json import JsonStrictValidator as Validator  # type: ignore
+        from cyclonedx.validation.json import JsonStrictValidator as Validator
     error = Validator(SchemaVersion.from_version(spec_version)).validate_str(text)
     return None if error is None else str(error)
 
@@ -1896,14 +1818,14 @@ def _fast_json_validator(spec_version: str) -> Any:
     if spec_version not in _FAST_VALIDATORS:
         fast = None
         try:
-            from cyclonedx.schema import SchemaVersion  # type: ignore
-            from cyclonedx.validation.json import JsonStrictValidator  # type: ignore
-            from jsonschema.validators import extend  # type: ignore
+            from cyclonedx.schema import SchemaVersion
+            from cyclonedx.validation.json import JsonStrictValidator
+            from jsonschema.validators import extend
 
             ref = JsonStrictValidator(SchemaVersion.from_version(spec_version))._validator
             cls = extend(type(ref), {"uniqueItems": _unique_items})
             fast = cls(ref.schema, registry=ref._registry, format_checker=ref.format_checker)
-        except Exception:  # noqa: BLE001 - missing extra or changed internals: library path
+        except Exception:
             fast = None
         _FAST_VALIDATORS[spec_version] = fast
     return _FAST_VALIDATORS[spec_version]
@@ -1917,7 +1839,7 @@ def _unique_items(validator: Any, unique: Any, instance: Any, schema: Any) -> It
     for item in instance:
         key = _json_key(item)
         if key in seen:
-            from jsonschema.exceptions import ValidationError  # type: ignore
+            from jsonschema.exceptions import ValidationError
 
             yield ValidationError(f"{instance!r} has non-unique elements")
             return
@@ -1939,9 +1861,6 @@ def _json_key(value: Any) -> Any:
     return ("o", value)
 
 
-# --------------------------------------------------------------------------- #
-# Output and CLI
-# --------------------------------------------------------------------------- #
 
 
 def _same_file(a: str, b: str) -> bool:
@@ -1962,14 +1881,14 @@ def write_text(path: str, text: str) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         os.replace(tmp, path)
-    except (OSError, UnicodeEncodeError) as exc:  # encode: text with a lone surrogate
+    except (OSError, UnicodeEncodeError) as exc:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise VexError(f"cannot write {path}: {exc}") from exc
 
 
 def _dumps(doc: Dict[str, Any], indent: int) -> str:
-    try:  # allow_nan=False: NaN/Infinity are not JSON; strict consumers reject them
+    try:
         return json.dumps(doc, indent=indent or None, ensure_ascii=False, allow_nan=False) + "\n"
     except ValueError as exc:
         raise VexError(f"output would not be valid JSON: {exc}") from exc
@@ -2010,8 +1929,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entry point; returns the process exit code."""
     for stream in (sys.stdout, sys.stderr):
-        # A cp1252 console/pipe (Windows, PYTHONUTF8=0) must not crash --report after the
-        # output was written; unencodable characters become \uXXXX.
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             try:
@@ -2082,7 +1999,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     except VexError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_INPUT
-    except RecursionError:  # deep input structures that slipped past the readers
+    except RecursionError:
         print("error: input is nested too deeply", file=sys.stderr)
         return EXIT_INPUT
     if args.report:
