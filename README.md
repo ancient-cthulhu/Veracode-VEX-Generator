@@ -176,3 +176,46 @@ CycloneDX JSON validation checks `uniqueItems` with a hash set (linear time; the
 - Statements reflect the findings export at the time it was taken; re-run after new scans or mitigation decisions.
 - The Findings API spec says `include_annot` is not valid for SCA, and SCA exports seen so far carry no annotations. Approved SCA findings without annotations are reported as `in_triage` and the tool prints a warning with their count; add the Reporting API findings report (`-r`) for their reasons and comments.
 - The Reporting API value spellings are not documented; the recognised spellings are based on Veracode UI labels and have not been checked against a live export. Run with `--report` and check *Unrecognised Reporting API values*.
+
+## CI (GitHub Actions)
+
+Chains off the `sbom` job in [Veracode SBOM Trim](https://github.com/ancient-cthulhu/Veracode-SBOM-Trim#ci-github-actions); runs on the trimmed SBOM so VEX statements match what you ship.
+
+```yaml
+  vex:
+    runs-on: ubuntu-latest
+    needs: sbom                          # the SBOM export/trim job
+    env:
+      APP_NAME: Verademo
+      VERACODE_API_KEY_ID: ${{ secrets.VERACODE_API_ID }}
+      VERACODE_API_KEY_SECRET: ${{ secrets.VERACODE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install httpie veracode-api-signing -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { name: sbom-trimmed }
+
+      - name: Export SCA findings
+        run: |
+          APP_GUID=$(http --auth-type=veracode_hmac --check-status GET \
+            "https://api.veracode.com/appsec/v1/applications" name=="$APP_NAME" \
+            | jq -r --arg n "$APP_NAME" '._embedded.applications[]? | select(.profile.name==$n) | .guid')
+          test -n "$APP_GUID" || { echo "application '$APP_NAME' not found"; exit 1; }
+          http --auth-type=veracode_hmac --check-status GET \
+            "https://api.veracode.com/appsec/v2/applications/$APP_GUID/findings" \
+            scan_type==SCA include_annot==TRUE size==500 -o app_findings.json
+
+      - name: Generate VEX
+        run: |
+          python veracode_vex.py sbom.trimmed.json -f app_findings.json \
+            -o app.vex.json --report
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vex
+          path: app.vex.json
+```
+
+- **EU / FedRAMP:** use `api.veracode.eu` / `api.veracode.us`.
